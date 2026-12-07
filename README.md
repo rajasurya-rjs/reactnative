@@ -1,14 +1,164 @@
 # CampusStore Mobile (`campusstore-mobile`)
 
-A progressive React Native + Expo Router campus essentials browsing app built strictly within Class 1 and Class 2 concepts.
+**CampusStore** is a progressive React Native + Expo Router mobile app for browsing campus essentials — stationery, snacks, study gear, bottles & flasks, and room essentials. Built across five progressive milestones (`assignment-1` through `assignment-5`) strictly within Class 1 and Class 2 React Native concepts.
 
-## Current Milestone: Assignment 4 (`assignment-4`)
-- **Typed Product Data (`src/data/products.ts`):** `Product` type (`id`, `categoryId`, `name`, `price`, `quantity`, `image`) with 13 distinct campus products across 5 categories (`>= 2` products per category).
-- **Reusable Component (`src/components/ProductCard.tsx`):** Displays product image (with fallback), 2-line name, quantity/pack size, `₹` price, and `ADD` `Pressable` button calling `onAdd(product)`.
-- **Category Filtering (`src/app/category/[id].tsx`):** Filters `products` by `categoryId`, renders `ProductCard`s with `ScrollView` + `map`, and triggers a product-specific `"Coming Soon"` `Alert` on `ADD` (no cart state or storage).
+---
+
+## Navigation Flow
+
+```text
+Root Stack (src/app/_layout.tsx)
+ ├── (tabs) [headerShown: false] (src/app/(tabs)/_layout.tsx)
+ │    ├── Home (src/app/(tabs)/index.tsx)
+ │    │    ├── Controlled Search (useState + Clear + "Searching for: ..." preview)
+ │    │    └── Category Grid (CategoryCard -> router.push('/category/[id]'))
+ │    └── Explore (src/app/(tabs)/explore.tsx)
+ └── category/[id] (src/app/category/[id].tsx)
+      ├── Invalid ID (!category) -> "Category not found" + Back to Home
+      └── Valid ID -> FlatList (numColumns={2})
+           ├── ListHeaderComponent (category name + item count)
+           ├── ProductCard items (₹ price + ADD -> Coming Soon Alert)
+           └── ListEmptyComponent (valid category with 0 items)
+```
+
+---
+
+## Folder Tree
+
+```text
+campusstore-mobile/
+├── app.json
+├── package.json
+├── tsconfig.json
+├── docs/
+│   └── screenshots/
+│       ├── home.png
+│       ├── home-search.png
+│       ├── category-products.png
+│       ├── category-empty.png
+│       └── category-not-found.png
+└── src/
+    ├── app/
+    │   ├── _layout.tsx
+    │   ├── (tabs)/
+    │   │   ├── _layout.tsx
+    │   │   ├── index.tsx
+    │   │   └── explore.tsx
+    │   └── category/
+    │       └── [id].tsx
+    ├── components/
+    │   ├── CategoryCard.tsx
+    │   ├── ProductCard.tsx
+    │   ├── app-tabs.tsx
+    │   └── app-tabs.web.tsx
+    ├── constants/
+    │   └── theme.ts
+    └── data/
+        ├── categories.ts
+        └── products.ts
+```
+
+---
+
+## TypeScript Models
+
+### `Category` (`src/data/categories.ts`)
+```ts
+export type Category = {
+  id: string;
+  name: string;
+  image: string;
+};
+```
+
+### `Product` (`src/data/products.ts`)
+```ts
+export type Product = {
+  id: string;
+  categoryId: string;
+  name: string;
+  price: number;
+  quantity: string;
+  image: string;
+};
+```
+
+---
+
+## Milestone Progression & Git Tags
+
+| Tag | Milestone | Key Features |
+| :--- | :--- | :--- |
+| `assignment-1` | Foundation: CampusStore Home | Static Home shell with `SafeAreaView`, `ScrollView`, Flexbox header/location row, uncontrolled search `TextInput`, `"Shop by Category"` intro, `StyleSheet.create`. |
+| `assignment-2` | Interactive Home + Data-Driven Categories | Controlled `searchQuery` via `useState`, conditional `Clear` button & `"Searching for: ..."` preview, `Category` data model (`categories.ts`), reusable `CategoryCard`, 2-column `flexWrap` grid, category tap `Alert`. |
+| `assignment-3` | Category Navigation | Root `Stack` (`src/app/_layout.tsx`), `(tabs)` navigator preserving Home/Explore, dynamic `src/app/category/[id].tsx`, `useRouter().push`, `useLocalSearchParams`, `categories.find`, `"Category not found"` fallback. |
+| `assignment-4` | Product Data and Reusable Cards | `Product` model (`products.ts` with 13 products across 5 categories), reusable `ProductCard` (`numberOfLines={2}`, `₹` price, quantity, `ADD` button), `products.filter` by `categoryId`, product-specific `"Coming Soon"` `Alert`. |
+| `assignment-5` | Complete CampusStore Browsing Experience | Two-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`), distinct `ListEmptyComponent` vs `"Category not found"` view, safe-area edges, final docs & verification. |
+
+---
+
+## Test Scenarios & Edge Cases
+
+| Scenario | Steps / Route | Expected Outcome | Result |
+| :--- | :--- | :--- | :---: |
+| **Home Shell & Tabs** | Open app on Home, switch to Explore and back | CampusStore header, tagline (`Ready for your next class`), location bar, search input, and 5 categories render; tabs switch cleanly. | Pass |
+| **Controlled Search** | Type `"  notebook  "` into search bar; tap `Clear` | `Clear` button appears only when input is non-empty; `"Searching for: notebook"` preview renders only when `trim()` is non-empty; categories are not filtered; `Clear` resets input. | Pass |
+| **Category Navigation** | Tap any category card (e.g., `Stationery & Notes`) | Navigates to `/category/stationery`, Stack header shows `Stationery & Notes`, and Back returns to Home. | Pass |
+| **2-Column Product Grid** | Open `Stationery & Notes` (3 items) or `Bottles & Flasks` (2 items) | Only items matching `categoryId` appear in a 2-column `FlatList` (`numColumns={2}`); prices show `₹`; tapping `ADD` triggers a product-specific `"Coming Soon"` alert with no cart state. | Pass |
+| **Valid Empty Category** | Open a valid category with 0 matching products (verified by temporarily setting `categoryProducts = []` on `/category/stationery`) | Header shows the valid category name (`Stationery & Notes`) and `0 campus essentials available`; `ListEmptyComponent` renders `"Nothing in Stationery & Notes yet"` with a `"Browse Other Categories"` button. | Pass |
+| **Invalid Category ID** | Open `/category/999` | Stack header falls back to `Category`; screen renders the distinct `"UNKNOWN AISLE / Category not found"` error view without crashing, with `"Back to Home"`. | Pass |
+| **Image Fallback** | Simulate offline/failed image URI in `CategoryCard` or `ProductCard` | `onError` sets local `imageFailed` state to show a styled 2-letter monogram fallback box inside the card. | Pass |
+
+---
+
+## Screenshots
+
+| Home Screen | Controlled Search Preview |
+| :---: | :---: |
+| ![Home Screen](docs/screenshots/home.png) | ![Home Search Preview](docs/screenshots/home-search.png) |
+
+| Two-Column `FlatList` Catalog | Valid Empty Category (`ListEmptyComponent`) | Invalid Category (`/category/999`) |
+| :---: | :---: | :---: |
+| ![Category Products](docs/screenshots/category-products.png) | ![Empty Category](docs/screenshots/category-empty.png) | ![Category Not Found](docs/screenshots/category-not-found.png) |
+
+---
+
+## How These Tests Were Run
+
+- `npx tsc --noEmit` passes with no errors.
+- The scenarios above were run on Expo web at a 390x844 phone viewport (`npx expo start --web`), driven by an automated browser script.
+- `Alert.alert` does nothing on React Native Web, so the category-tap (A2) and `ADD` (A4/A5) alerts have to be checked on a phone or emulator with Expo Go.
+- The empty-category screenshot was taken with `categoryProducts` temporarily set to `[]`. That change was undone and never committed.
+
+---
+
+## Known Limitations
+
+- Category and product photos are loaded from Unsplash. Without network access, or if a URL changes, each card shows a two-letter fallback box instead of a broken image.
+- The catalogue is a local TypeScript array, so changing a product means editing source code. Moving the catalogue to a database comes in a later milestone.
+- `ADD` only shows an alert. There is no cart, counter or saved state, because those are outside this two-class project.
+
+---
+
+## Viva Notes (A1–A5)
+
+1. **Why `Text` instead of raw text inside `View`?** On native, a `View` is a layout box and cannot draw strings. Only `<Text>` can render text, so raw text inside a `View` throws an error.
+2. **Why is the search `TextInput` "controlled"?** Its `value` comes from the `searchQuery` state and every keystroke goes through `onChangeText={setSearchQuery}`. React state is the single source of truth, so `Clear` can reset it with `setSearchQuery('')`.
+3. **Why `Category[]` and `Product[]` instead of untyped objects?** TypeScript checks every record has the right fields and types, like a numeric `price`. A typo such as `categoryID` or a string price fails at compile time instead of showing up as a blank card.
+4. **Why does `product.categoryId` refer to `category.id`?** It is the relationship: each product stores the ID of the one category it belongs to, so one category has many products.
+5. **What happens with an unknown category ID?** `categories.find` returns `undefined`. The `if (!category)` branch then shows the "Category not found" view with a Back to Home button, and the header falls back to `category?.name ?? 'Category'`. Nothing crashes.
+6. **Why is `router.push` called inside a press callback?** Navigation should only happen when the user taps. Calling it during render would navigate on every render. `CategoryCard` calls `onPress(category)`, and Home's `handleCategoryPress` pushes `/category/[id]` with that category's ID.
+7. **Why `find` for the category but `filter` for products?** An ID matches exactly one category, so `find` returns one object or `undefined`. A category has many products, so `filter` returns an array, which can be empty.
+8. **What does `renderItem` receive and what does `keyExtractor` return?** `renderItem` receives an object whose `item` is one `Product`, and returns the JSX for that cell. `keyExtractor` returns a unique, stable string (`item.id`) so React can track each row.
+9. **When is `FlatList` better than `ScrollView` + `map`?** For long or growing lists. `FlatList` only renders what is near the screen and has built-in columns, header and empty-state support. `ScrollView` + `map` renders every item at once.
+10. **Why is `ADD` only an Alert?** The project covers browsing only. A real cart needs shared state and persistence, which were not taught, so `ADD` just confirms which product was pressed.
+
+---
 
 ## Run Locally
+
 ```bash
 npm install
-npx expo start
+npx expo start      # press w for web, or scan the QR code with Expo Go
+npx tsc --noEmit    # type check
 ```

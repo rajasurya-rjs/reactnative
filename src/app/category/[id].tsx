@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProductCard } from '@/components/ProductCard';
@@ -28,9 +28,9 @@ export default function CategoryDetailScreen() {
 
   if (!category) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
         <Stack.Screen options={{ title: 'Category' }} />
-        <View style={styles.emptyContainer}>
+        <View style={styles.notFoundContainer}>
           <View style={styles.notFoundBadge}>
             <Text style={styles.notFoundBadgeText}>UNKNOWN AISLE</Text>
           </View>
@@ -52,28 +52,51 @@ export default function CategoryDetailScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
       <Stack.Screen options={{ title: category?.name ?? 'Category' }} />
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.heroCard}>
-          <Text style={styles.aisleLabel}>CAMPUS AISLE</Text>
-          <Text style={styles.categoryTitle}>{category.name}</Text>
-          <Text style={styles.categoryCountText}>
-            {categoryProducts.length} essentials in this category
-          </Text>
-        </View>
-
-        <View style={styles.list}>
-          {categoryProducts.map((product) => (
-            <View key={product.id} style={styles.cardWrapper}>
-              <ProductCard product={product} onAdd={handleAddProduct} />
+      <FlatList
+        data={categoryProducts}
+        keyExtractor={(item) => item.id}
+        numColumns={2}
+        columnWrapperStyle={styles.columnWrapper}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={styles.heroCard}>
+            <Text style={styles.aisleLabel}>CAMPUS AISLE</Text>
+            <Text style={styles.categoryTitle}>{category.name}</Text>
+            <Text style={styles.categoryCountText}>
+              {categoryProducts.length === 1
+                ? '1 campus essential available'
+                : `${categoryProducts.length} campus essentials available`}
+            </Text>
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyStateCard}>
+            <View style={styles.emptyBadge}>
+              <Text style={styles.emptyBadgeText}>NO PRODUCTS LISTED</Text>
             </View>
-          ))}
-        </View>
-      </ScrollView>
+            <Text style={styles.emptyTitle}>Nothing in {category.name} yet</Text>
+            <Text style={styles.emptyText}>
+              This valid campus aisle currently has zero products in stock. Check back soon or
+              explore another category from Home.
+            </Text>
+            <Pressable
+              onPress={handleBackHome}
+              accessibilityRole="button"
+              accessibilityLabel="Browse Other Categories"
+              style={({ pressed }) => [styles.emptyActionButton, pressed && styles.pressed]}>
+              <Text style={styles.emptyActionText}>Browse Other Categories</Text>
+            </Pressable>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.cardColumn}>
+            <ProductCard product={item} onAdd={handleAddProduct} />
+          </View>
+        )}
+      />
     </SafeAreaView>
   );
 }
@@ -83,18 +106,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: CampusTheme.background,
   },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
+  listContent: {
     padding: Spacing.three,
-    gap: Spacing.three,
+    flexGrow: 1,
   },
   heroCard: {
     backgroundColor: CampusTheme.primary,
     borderRadius: 18,
     padding: Spacing.three,
     gap: 6,
+    marginBottom: Spacing.three,
   },
   aisleLabel: {
     fontSize: 11,
@@ -111,13 +132,59 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#CBD5E1',
   },
-  list: {
-    gap: Spacing.three,
+  columnWrapper: {
+    justifyContent: 'space-between',
+    marginBottom: Spacing.three,
   },
-  cardWrapper: {
-    width: '100%',
+  cardColumn: {
+    width: '48.2%',
   },
-  emptyContainer: {
+  emptyStateCard: {
+    backgroundColor: CampusTheme.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: CampusTheme.border,
+    padding: Spacing.four,
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  emptyBadge: {
+    backgroundColor: CampusTheme.accentSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  emptyBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  emptyTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: CampusTheme.textPrimary,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: CampusTheme.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.one,
+  },
+  emptyActionButton: {
+    backgroundColor: CampusTheme.teal,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  emptyActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: CampusTheme.white,
+  },
+  notFoundContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
