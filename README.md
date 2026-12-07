@@ -2,10 +2,11 @@
 
 A progressive React Native + Expo Router campus essentials browsing app built strictly within Class 1 and Class 2 concepts.
 
-## Current Milestone: Assignment 1 (`assignment-1`)
-- **Home Screen (`src/app/index.tsx`):** Static CampusStore Home shell with `SafeAreaView`, `ScrollView`, Flexbox header (`CampusStore`, `"Ready for your next class"`, campus hub location row), uncontrolled search `TextInput`, and `"Shop by Category"` introduction section.
-- **Explore Screen (`src/app/explore.tsx`):** Campus pickup counters and store guide.
-- **Styling:** Organized with `StyleSheet.create` and a consistent campus theme in `src/constants/theme.ts`.
+## Current Milestone: Assignment 2 (`assignment-2`)
+- **Controlled Search (`src/app/index.tsx`):** `useState` search query with conditional Clear button and `"Searching for: ..."` preview (no filtering yet).
+- **Typed Category Data (`src/data/categories.ts`):** `Category` type (`id`, `name`, `image`) and 5 campus categories.
+- **Reusable Component (`src/components/CategoryCard.tsx`):** Accessible `Pressable` card with image, fallback monogram on image error, and typed `onPress` callback.
+- **Responsive Grid:** `categories.map` with stable `id` keys in a 2-column `flexWrap` grid; tapping a category displays a category-specific `Alert`.
 
 ## Run Locally
 ```bash

@@ -1,9 +1,19 @@
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CategoryCard } from '@/components/CategoryCard';
 import { BottomTabInset, CampusTheme, Spacing } from '@/constants/theme';
+import { categories, Category } from '@/data/categories';
 
 export default function HomeScreen() {
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const trimmedQuery = searchQuery.trim();
+
+  const handleCategoryPress = (category: Category) => {
+    Alert.alert(category.name, `Selected "${category.name}" aisle. Navigation coming next!`);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
@@ -29,27 +39,51 @@ export default function HomeScreen() {
 
         <View style={styles.searchSection}>
           <Text style={styles.searchLabel}>Find campus essentials</Text>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search notebooks, snacks, bottles, dorm gear..."
-            placeholderTextColor={CampusTheme.textMuted}
-            accessibilityLabel="Search campus essentials"
-          />
+          <View style={styles.searchInputRow}>
+            <TextInput
+              style={styles.searchInput}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search notebooks, snacks, bottles, dorm gear..."
+              placeholderTextColor={CampusTheme.textMuted}
+              accessibilityLabel="Search campus essentials"
+            />
+            {searchQuery.length > 0 && (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search input"
+                style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}>
+                <Text style={styles.clearButtonText}>Clear</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {trimmedQuery.length > 0 && (
+            <View style={styles.previewBanner}>
+              <Text style={styles.previewText}>Searching for: {trimmedQuery}</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.categorySection}>
-          <Text style={styles.sectionTitle}>Shop by Category</Text>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Shop by Category</Text>
+            <Text style={styles.sectionCount}>{categories.length} aisles</Text>
+          </View>
           <Text style={styles.sectionIntro}>
-            Browse everyday essentials curated for lecture halls, late-night lab sessions, and
-            hostel rooms. Select from stationery, study gear, hydration bottles, snacks, and room
-            supplies right from one campus shelf.
+            Tap any campus aisle below to preview its selection of stationery, snacks, study gear,
+            bottles, and room essentials.
           </Text>
 
-          <View style={styles.infoBanner}>
-            <Text style={styles.infoBannerTitle}>Campus Essentials Catalog</Text>
-            <Text style={styles.infoBannerText}>
-              Quick pickup at North Quad Student Center or doorstep drop across campus hostels.
-            </Text>
+          <View style={styles.grid}>
+            {categories.map((category) => (
+              <CategoryCard
+                key={category.id}
+                category={category}
+                onPress={handleCategoryPress}
+              />
+            ))}
           </View>
         </View>
       </ScrollView>
@@ -143,7 +177,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: CampusTheme.textSecondary,
   },
+  searchInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
   searchInput: {
+    flex: 1,
     backgroundColor: CampusTheme.surfaceMuted,
     borderWidth: 1,
     borderColor: CampusTheme.border,
@@ -153,39 +193,58 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: CampusTheme.textPrimary,
   },
+  clearButton: {
+    backgroundColor: CampusTheme.primary,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  clearButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: CampusTheme.white,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  previewBanner: {
+    backgroundColor: CampusTheme.tealSoft,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  previewText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: CampusTheme.teal,
+  },
   categorySection: {
-    backgroundColor: CampusTheme.surface,
-    borderRadius: 16,
-    padding: Spacing.three,
-    borderWidth: 1,
-    borderColor: CampusTheme.border,
     gap: Spacing.two,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: CampusTheme.textPrimary,
   },
+  sectionCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: CampusTheme.textMuted,
+  },
   sectionIntro: {
     fontSize: 14,
-    lineHeight: 21,
+    lineHeight: 20,
     color: CampusTheme.textSecondary,
+    marginBottom: Spacing.one,
   },
-  infoBanner: {
-    marginTop: Spacing.one,
-    backgroundColor: CampusTheme.tealSoft,
-    borderRadius: 12,
-    padding: 14,
-    gap: 4,
-  },
-  infoBannerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: CampusTheme.teal,
-  },
-  infoBannerText: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: CampusTheme.textPrimary,
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
   },
 });
