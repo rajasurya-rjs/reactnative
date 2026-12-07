@@ -2,11 +2,10 @@
 
 A progressive React Native + Expo Router campus essentials browsing app built strictly within Class 1 and Class 2 concepts.
 
-## Current Milestone: Assignment 2 (`assignment-2`)
-- **Controlled Search (`src/app/index.tsx`):** `useState` search query with conditional Clear button and `"Searching for: ..."` preview (no filtering yet).
-- **Typed Category Data (`src/data/categories.ts`):** `Category` type (`id`, `name`, `image`) and 5 campus categories.
-- **Reusable Component (`src/components/CategoryCard.tsx`):** Accessible `Pressable` card with image, fallback monogram on image error, and typed `onPress` callback.
-- **Responsive Grid:** `categories.map` with stable `id` keys in a 2-column `flexWrap` grid; tapping a category displays a category-specific `Alert`.
+## Current Milestone: Assignment 3 (`assignment-3`)
+- **Navigation Architecture:** Root `src/app/_layout.tsx` uses Expo Router `Stack`, while `src/app/(tabs)/_layout.tsx` preserves the native tab navigator (`Home` and `Explore`).
+- **Dynamic Category Route (`src/app/category/[id].tsx`):** Reads `id` via typed `useLocalSearchParams`, finds the matching `Category` using `categories.find`, sets `<Stack.Screen options={{ title: category?.name ?? 'Category' }} />`, and shows a `"Products coming next"` placeholder.
+- **Invalid Category Handling:** Navigating to `/category/999` renders a safe `"Category not found"` view with a `"Back to Home"` button.
 
 ## Run Locally
 ```bash

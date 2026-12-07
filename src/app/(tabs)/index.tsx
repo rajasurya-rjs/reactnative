@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoryCard } from '@/components/CategoryCard';
@@ -7,11 +8,15 @@ import { BottomTabInset, CampusTheme, Spacing } from '@/constants/theme';
 import { categories, Category } from '@/data/categories';
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const trimmedQuery = searchQuery.trim();
 
   const handleCategoryPress = (category: Category) => {
-    Alert.alert(category.name, `Selected "${category.name}" aisle. Navigation coming next!`);
+    router.push({
+      pathname: '/category/[id]',
+      params: { id: category.id },
+    });
   };
 
   return (
@@ -72,8 +77,8 @@ export default function HomeScreen() {
             <Text style={styles.sectionCount}>{categories.length} aisles</Text>
           </View>
           <Text style={styles.sectionIntro}>
-            Tap any campus aisle below to preview its selection of stationery, snacks, study gear,
-            bottles, and room essentials.
+            Tap any campus aisle below to open its category screen and browse stationery, snacks,
+            study gear, bottles, and room essentials.
           </Text>
 
           <View style={styles.grid}>
