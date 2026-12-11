@@ -34,7 +34,12 @@ campusstore-mobile/
 │   ├── schema.sql              # A6 tables, constraints, RLS
 │   ├── constraint_tests.sql    # A6 controlled tests (rolled back)
 │   ├── seed.sql                # A7 batch seed (safe to re-run)
-│   └── queries.sql             # A7 SQL exercises
+│   ├── queries.sql             # A7 SQL exercises
+│   ├── permissions.sql         # A8 grants + SELECT policies
+│   └── verify.sql              # A8 privilege/policy checks
+├── postman/
+│   ├── CampusStore.postman_collection.json
+│   └── CampusStore.postman_environment.example.json   # blank values
 ├── supabase/                   # optional Supabase CLI config (no secrets)
 ├── docs/
 │   ├── assignments/            # the two assignment briefs
@@ -104,6 +109,7 @@ export type Product = {
 | `assignment-5` | Complete CampusStore Browsing Experience | Two-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`), distinct `ListEmptyComponent` vs `"Category not found"` view, safe-area edges, final docs & verification. |
 | `assignment-6` | Supabase Relational Schema | `database/schema.sql`: `public.category` and `public.products` with identity primary keys, a `NOT NULL` foreign key (`ON DELETE RESTRICT`), `CHECK (price >= 0)` and `CHECK (stock >= 0)`, RLS on, client privileges revoked. Controlled constraint tests in `database/constraint_tests.sql`. The app still uses local arrays. |
 | `assignment-7` | Seed and Query the Catalogue | `database/seed.sql`: 5 campus categories and 15 products (13 migrated from A5 plus 2 new), with category ids resolved by name and re-runs that never duplicate rows. One extra product inserted on its own as a single manual row, outside the seed file. `database/queries.sql`: listing, category filter, `ILIKE`, price filter and sort, `JOIN`, `LEFT JOIN` + `COUNT` + `GROUP BY`, and one targeted `UPDATE ... RETURNING`. |
+| `assignment-8` | Secure and Test the Data API | `database/permissions.sql`: `anon` and `authenticated` get `SELECT` only (`INSERT`/`UPDATE`/`DELETE` explicitly revoked), RLS stays on, and there are two `SELECT` policies (all categories, only `is_available` products). `database/verify.sql` checks the result. Postman collection run with the publishable key: reads pass, and the guest `PATCH`/`POST` are denied with 401 / `42501`. |
 
 ---
 
@@ -234,6 +240,43 @@ The `supabase/` folder is optional Supabase CLI configuration (`supabase init`).
 - **Queries:** `database/queries.sql` answers every question in the brief. Q8 updates exactly one product's image using `WHERE id = (single-row sub-query)` and `RETURNING`, then checks that only that row changed.
 
 Real results from my project: [`docs/evidence/assignment-7/seed-and-query-results.md`](docs/evidence/assignment-7/seed-and-query-results.md).
+
+---
+
+## Security Model and Data API Testing (A8)
+
+The catalogue is publicly **readable**, but guests can never change it. Three separate layers decide what a request can do, and a request has to pass all three:
+
+| Layer | Question it answers | CampusStore setting |
+| --- | --- | --- |
+| **Table exposure** (Data API) | Can the HTTP API reach this table at all? | Data API on, `public` schema exposed. The tables are reachable only because of the explicit grants below. |
+| **Operation privileges** (`GRANT`/`REVOKE`) | Which operations may this role run on the table? | `anon` + `authenticated`: `SELECT` only. `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` are revoked. |
+| **Row policies** (RLS) | For an allowed operation, which rows can the role see? | RLS on. `category`: `USING (true)`. `products`: `USING (is_available = true)`. No write policies. |
+
+**Keys:**
+- The **project URL** and **publishable key** (`sb_publishable_...`) are meant to be public. The key only tells Supabase which project is being called. Requests made with it run as the low-privilege `anon` role, so grants and RLS above decide what it can do. The key is not the security boundary.
+- The **secret / service_role key** bypasses RLS. The **database password** (or connection string) logs in directly as a privileged Postgres user. Anything placed in a mobile app can be pulled out of the app bundle, so if either were shipped, anyone could edit prices or delete the catalogue. They stay only in the dashboard, or in a local `.env` that is never committed.
+- I test with the **guest (publishable) key** because that is what real users have. A secret key would bypass RLS, so a successful request with it proves nothing about public access. For the same reason, a `SELECT` that works in the SQL Editor (which runs as a privileged role) does not prove the API can read.
+
+**Reproduce:** run [`database/permissions.sql`](database/permissions.sql), which is safe to re-run and checks `pg_policies` before creating a policy, then [`database/verify.sql`](database/verify.sql). In Postman, import [`postman/CampusStore.postman_collection.json`](postman/CampusStore.postman_collection.json) and the environment template, then fill in `SUPABASE_URL` and the **publishable** key `SUPABASE_KEY` locally. Or run it from the command line:
+
+```bash
+npx newman run postman/CampusStore.postman_collection.json \
+  -e postman/CampusStore.postman_environment.example.json \
+  --env-var SUPABASE_URL=https://<project-ref>.supabase.co --env-var SUPABASE_KEY=<publishable key>
+```
+
+| Request | Result |
+| --- | --- |
+| GET all categories / all products | 200, 5 categories, 16 products |
+| GET products `category_id=eq.<Study Gear id>` | 200, only that category's 3 products |
+| GET products `price=lt.100&order=price.asc`, and all products `order=price.asc` | 200, filtered and sorted |
+| PATCH a product price as guest (no-op, same price) | **401**, `42501 permission denied for table products` |
+| POST a new product as guest | **401**, `42501` |
+| Re-GET the product | price unchanged |
+| `is_available = false` on one product (owner SQL), then GET | the product disappears from public reads. It was then restored. |
+
+Evidence (redacted): [`docs/evidence/assignment-8/data-api-security.md`](docs/evidence/assignment-8/data-api-security.md).
 
 ---
 
