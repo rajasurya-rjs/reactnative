@@ -16,12 +16,39 @@ Root Stack (src/app/_layout.tsx)
  │    │    └── Category Grid (CategoryCard -> router.push('/category/[id]'), id = DB id as string)
  │    └── Explore (src/app/(tabs)/explore.tsx)
  └── category/[id] (src/app/category/[id].tsx)
-      ├── Invalid ID (!category) -> "Category not found" + Back to Home
-      └── Valid ID -> FlatList (numColumns={2})
-           ├── ListHeaderComponent (category name + item count)
+      ├── useEffect([routeId]) -> fetchCategoryWithProducts(id) (A10)
+      │    └── Promise.all: category eq(id).maybeSingle() + products eq(category_id, id)
+      ├── Loading -> spinner
+      ├── Request error -> "Could not load this aisle" + Back to Home
+      ├── No such category (maybeSingle -> null) -> "Category not found" + Back to Home
+      └── Valid category -> FlatList (numColumns={2})
+           ├── ListHeaderComponent (category name + real product count)
            ├── ProductCard items (₹ price + ADD -> Coming Soon Alert)
-           └── ListEmptyComponent (valid category with 0 items)
+           │    └── + one empty layout cell when the count is odd (UI only)
+           └── ListEmptyComponent (valid category with 0 products)
 ```
+
+---
+
+## Architecture (final, A10)
+
+```text
+React Native screens (Expo Router)          src/app/(tabs)/index.tsx, src/app/category/[id].tsx
+   │  useState + useEffect, render loading / error / not-found / empty / data
+   ▼
+Data access (one place for queries)          src/services/catalog.ts
+   │  explicit column selects, eq filters, maybeSingle, Promise.all,
+   │  normalizes ids -> string and price -> number, returns { data } | { error }
+   ▼
+Supabase client (publishable key only)       utils/supabase.ts  <- .env (EXPO_PUBLIC_*)
+   │  HTTPS Data API (PostgREST)
+   ▼
+PostgreSQL in my Supabase project            database/*.sql
+      grants: anon/authenticated SELECT only · RLS SELECT policies · FK category -> products
+```
+
+- **Screens** only manage state and layout. **`catalog.ts`** is the only file that knows table and column names. **Components** (`CategoryCard`, `ProductCard`) are presentational and receive typed props plus a callback.
+- No Context, Redux, custom backend, cart, persistence or auth. `ADD` is still only a product-specific alert and writes nothing.
 
 ---
 
@@ -72,12 +99,11 @@ campusstore-mobile/
     ├── constants/
     │   └── theme.ts
     ├── services/
-    │   └── catalog.ts          # Supabase queries -> typed, normalized results (A9)
-    ├── types/
-    │   └── category.ts         # Category type (A9)
-    └── data/                   # A9 checkpoint: only the category screen still uses these
-        ├── categories.ts       # ids aligned with Supabase ids 4-8
-        └── products.ts
+    │   └── catalog.ts          # Supabase queries -> typed, normalized results (A9/A10)
+    └── types/
+        ├── category.ts         # Category type (A9)
+        └── product.ts          # Product type with category_id (A10)
+                                # src/data/ (local arrays) was deleted in A10
 ```
 
 ---
@@ -93,17 +119,19 @@ export type Category = {
 };
 ```
 
-### `Product` (`src/data/products.ts`)
+### `Product` (`src/types/product.ts` since A10)
 ```ts
 export type Product = {
   id: string;
-  categoryId: string;
   name: string;
-  price: number;
-  quantity: string;
   image: string;
+  category_id: string; // was categoryId in A4-A9; now matches the DB column
+  quantity: string;    // pack size, e.g. "750ml · Stainless"
+  price: number;       // numeric; the UI adds ₹
 };
 ```
+
+Database rows arrive with numeric `id`/`category_id` and a Postgres `numeric` price. `catalog.ts` converts them to these types (`String(row.id)`, `Number(row.price)`).
 
 ---
 
@@ -120,20 +148,41 @@ export type Product = {
 | `assignment-7` | Seed and Query the Catalogue | `database/seed.sql`: 5 campus categories and 15 products (13 migrated from A5 plus 2 new), with category ids resolved by name and re-runs that never duplicate rows. One extra product inserted on its own as a single manual row, outside the seed file. `database/queries.sql`: listing, category filter, `ILIKE`, price filter and sort, `JOIN`, `LEFT JOIN` + `COUNT` + `GROUP BY`, and one targeted `UPDATE ... RETURNING`. |
 | `assignment-8` | Secure and Test the Data API | `database/permissions.sql`: `anon` and `authenticated` get `SELECT` only (`INSERT`/`UPDATE`/`DELETE` explicitly revoked), RLS stays on, and there are two `SELECT` policies (all categories, only `is_available` products). `database/verify.sql` checks the result. Postman collection run with the publishable key: reads pass, and the guest `PATCH`/`POST` are denied with 401 / `42501`. |
 | `assignment-9` | Expo SDK + Live Home Categories | `@supabase/supabase-js`; root `utils/supabase.ts` (publishable key from `EXPO_PUBLIC_*` env vars, readable error when missing); `.env.example`; `Category` moved to `src/types/category.ts`; `src/services/catalog.ts` selects `id,name,image` and turns ids into strings; Home uses `useState` + `useEffect` with a cancelled flag and shows loading / error / empty states. Category screen intentionally still local (checkpoint). |
+| `assignment-10` | Live Product Catalogue | `Product` moved to `src/types/product.ts` with `category_id`; the category screen fetches the category (`eq('id', id).maybeSingle()`) and its products (`eq('category_id', id)`) together with `Promise.all`, fetches again when the route id changes (state reset + cancelled flag), and shows separate loading / request error / not found / empty states. Two-column `FlatList` with a layout-only spacer cell for odd counts. `src/data/` deleted, so all data now comes from Supabase. |
 
 ---
 
 ## Test Scenarios & Edge Cases
 
+### A1–A5 (local data; re-checked at `assignment-5`)
+
 | Scenario | Steps / Route | Expected Outcome | Result |
 | :--- | :--- | :--- | :---: |
 | **Home Shell & Tabs** | Open app on Home, switch to Explore and back | CampusStore header, tagline (`Ready for your next class`), location bar, search input, and 5 categories render; tabs switch cleanly. | Pass |
 | **Controlled Search** | Type `"  notebook  "` into search bar; tap `Clear` | `Clear` button appears only when input is non-empty; `"Searching for: notebook"` preview renders only when `trim()` is non-empty; categories are not filtered; `Clear` resets input. | Pass |
-| **Category Navigation** | Tap any category card (e.g., `Stationery & Notes`) | Navigates to `/category/stationery`, Stack header shows `Stationery & Notes`, and Back returns to Home. | Pass |
-| **2-Column Product Grid** | Open `Stationery & Notes` (3 items) or `Bottles & Flasks` (2 items) | Only items matching `categoryId` appear in a 2-column `FlatList` (`numColumns={2}`); prices show `₹`; tapping `ADD` triggers a product-specific `"Coming Soon"` alert with no cart state. | Pass |
+| **Category Navigation** | Tap any category card (e.g., `Stationery & Notes`) | Navigates to `/category/stationery` (A3–A8; `/category/4` since A9), Stack header shows `Stationery & Notes`, and Back returns to Home. | Pass |
+| **2-Column Product Grid** | Open `Stationery & Notes` (3 items) or `Bottles & Flasks` (2 items in A5) | Only items matching `categoryId` appear in a 2-column `FlatList` (`numColumns={2}`); prices show `₹`; tapping `ADD` triggers a product-specific `"Coming Soon"` alert with no cart state. | Pass |
 | **Valid Empty Category** | Open a valid category with 0 matching products (verified by temporarily setting `categoryProducts = []` on `/category/stationery`) | Header shows the valid category name (`Stationery & Notes`) and `0 campus essentials available`; `ListEmptyComponent` renders `"Nothing in Stationery & Notes yet"` with a `"Browse Other Categories"` button. | Pass |
 | **Invalid Category ID** | Open `/category/999` | Stack header falls back to `Category`; screen renders the distinct `"UNKNOWN AISLE / Category not found"` error view without crashing, with `"Back to Home"`. | Pass |
 | **Image Fallback** | Simulate offline/failed image URI in `CategoryCard` or `ProductCard` | `onError` sets local `imageFailed` state to show a styled 2-letter monogram fallback box inside the card. | Pass |
+
+### A9–A10 (live Supabase data; re-checked at `assignment-10`)
+
+| Scenario | Steps | Expected | Result |
+| :--- | :--- | :--- | :---: |
+| Live categories | Open Home | 5 categories from Supabase in the CategoryCard grid | Pass |
+| Home loading / error / empty / missing config | Slow request; aborted request; empty `[]` response; build without `.env` | Spinner; red error card; "No campus aisles yet"; "Supabase is not configured: ... missing" | Pass |
+| DB edit, then remount | Rename a category in the DB, reopen Home | New name shown with no source change (then restored) | Pass |
+| Products per category | Open each of the 5 categories | Only that category's DB products, real count 3 / 4 / 3 / 3 / 3 | Pass |
+| Odd-count grid | Open any 3-product category | Last card the same width as the others (layout spacer cell, count still 3) | Pass |
+| New / edited product | Insert a product and change a price in the DB, reopen the category | New card visible, new price visible (then restored) | Pass |
+| Valid empty category | Temporary category with 0 products | "Nothing in ... yet" (`ListEmptyComponent`), count 0 (then deleted) | Pass |
+| Unknown id | `/category/999999` and `/category/abc` | "Category not found", no crash | Pass |
+| Request failure | Products request fails | "Could not load this aisle", which is different from not-found and empty | Pass |
+| Switching + Back + tabs + search | Stationery -> Back -> Snacks -> Back -> Explore -> Home search | Correct data each time, tabs and search preview work | Pass |
+| ADD | Tap ADD on a phone (Expo Go) | Product-specific "cart is coming soon" alert; nothing written to the DB | Code path unchanged since A5 (no-op on web) |
+| Type check | `npx tsc --noEmit` | exit 0 | Pass |
+| Guest writes | Postman / curl PATCH and POST with the publishable key | 401, `42501`, data unchanged | Pass |
 
 ---
 
@@ -147,12 +196,21 @@ export type Product = {
 | :---: | :---: | :---: |
 | ![Category Products](docs/screenshots/category-products.png) | ![Empty Category](docs/screenshots/category-empty.png) | ![Category Not Found](docs/screenshots/category-not-found.png) |
 
+**Live Supabase version (A9–A10):**
+
+| Live Home | Odd grid with spacer cell | Valid empty category | Request error |
+| :---: | :---: | :---: | :---: |
+| ![](docs/evidence/assignment-9/home-live-categories.png) | ![](docs/evidence/assignment-10/category-odd-grid.png) | ![](docs/evidence/assignment-10/category-empty.png) | ![](docs/evidence/assignment-10/category-request-error.png) |
+
+Dashboard screenshots (Table Editor, Data API settings) can be added. For A6–A8 the database was inspected with SQL, the Supabase CLI and HTTP, and that output is in `docs/evidence/`.
+
 ---
 
 ## How These Tests Were Run
 
 - `npx tsc --noEmit` passes with no errors.
 - The scenarios above were run on Expo web at a 390x844 phone viewport (`npx expo start --web`), driven by an automated browser script.
+- Week 3 checks (A9/A10) were run the same way against my live Supabase project, using the publishable key. Temporary test rows were removed afterwards (see `docs/evidence/assignment-10/live-products.md`).
 - `Alert.alert` does nothing on React Native Web, so the category-tap (A2) and `ADD` (A4/A5) alerts have to be checked on a phone or emulator with Expo Go.
 - The empty-category screenshot was taken with `categoryProducts` temporarily set to `[]`. That change was undone and never committed.
 
@@ -160,8 +218,10 @@ export type Product = {
 
 ## Known Limitations
 
-- Category and product photos are loaded from Unsplash. Without network access, or if a URL changes, each card shows a two-letter fallback box instead of a broken image.
-- **A9 checkpoint:** Home reads categories from Supabase, but the category screen still uses the A5 local arrays, with ids realigned to the database ids 4 to 8. Product changes made in Supabase (new products, the updated notebook image) are not visible there yet, and a category that exists only in the database shows "Category not found". Assignment 10 removes the local arrays.
+- Images come from external hosts (Unsplash). If a host is down, blocked or changes a URL, the card shows its fallback box. The data model is still correct, and the fix is to update the `image` column, with no app change. Owned storage is a later topic.
+- There is no pull-to-refresh: a category refetches when it is reopened, and Home refetches when it remounts.
+- `Alert.alert` is a no-op on React Native Web, so `ADD` only shows its alert on iOS/Android.
+- Edits made in the database appear the next time a screen mounts, not live (Realtime is out of scope).
 - `ADD` only shows an alert. There is no cart, counter or saved state, because those are outside this two-class project.
 
 ---
@@ -305,6 +365,41 @@ Evidence (redacted): [`docs/evidence/assignment-8/data-api-security.md`](docs/ev
 - Search preview, Clear, tabs and `router.push('/category/[id]')` are unchanged.
 
 Evidence (screenshots for every state, the DB edit followed by a remount, and a demo video): [`docs/evidence/assignment-9/live-categories.md`](docs/evidence/assignment-9/live-categories.md).
+
+---
+
+## Live Product Catalogue (A10)
+
+- **Route id -> queries:** `category/[id].tsx` reads `id` with `useLocalSearchParams` and calls `fetchCategoryWithProducts(id)`, which runs **two independent queries at once** with `Promise.all`:
+  - `from('category').select('id,name,image').eq('id', id).maybeSingle()`: zero rows gives `null`, which means *not found* and is not an error.
+  - `from('products').select('id,name,image,category_id,quantity,price').eq('category_id', id).order('id')`: filtered by the server, unlike A4's local `filter`.
+- **Fetch again on id change:** the effect depends on `[routeId]`. It first resets `category`, `categoryProducts`, `loading` and `errorMessage`, so old data never flashes. A `cancelled` flag in the cleanup drops any response that belongs to a previous id.
+- **Four distinct outcomes:** loading (spinner) · request error ("Could not load this aisle" + message) · not found ("Category not found", also for non-numeric ids, which skip the request) · valid category, whose product list can still be empty (`ListEmptyComponent`).
+- **Normalization:** ids become strings and `price` becomes a number (`Number(row.price)`). `ProductCard` shows `₹149` or `₹49.50`.
+- **Grid:** `FlatList` with `numColumns={2}`, `keyExtractor={(item) => item.key}` (`product-<id>`), `columnWrapperStyle` with a gap, and equal `flex: 1, minWidth: 0` cells. With an odd count, one `{ key: 'layout-spacer', product: null }` cell is added to the **list data only**, so the last real card keeps its width. The header counts `categoryProducts.length`, never the spacer, and nothing is ever inserted into the database.
+- **No local data:** `src/data/categories.ts` and `src/data/products.ts` are deleted and nothing imports them. Every category and product comes from Supabase.
+
+Evidence (31 automated checks, screenshots of every state, DB insert/edit, then reopen, and a demo video): [`docs/evidence/assignment-10/live-products.md`](docs/evidence/assignment-10/live-products.md).
+
+---
+
+## Viva Notes (A6–A10)
+
+1. **Why a hosted relational database instead of bundled arrays?** Bundled arrays ship inside the app, so every price or product change needs a new build and every user installing it. With a hosted database the store edits a row once and every app sees it on the next load. The database also enforces rules (no negative prices, no orphan products) that an array cannot.
+2. **Supabase vs PostgreSQL?** PostgreSQL is the database engine: tables, SQL, constraints, roles, RLS. Supabase is a hosted platform built around a Postgres database. It adds the dashboard, the auto-generated Data API (PostgREST), API keys, auth and storage.
+3. **How do primary and foreign keys protect products?** The primary key (`id`, identity) gives every row a unique, never-null identity. The foreign key `products.category_id -> category.id` makes every product point at a category that exists: an invalid id is rejected, and `ON DELETE RESTRICT` blocks deleting a category that still has products. `NOT NULL` means a product cannot skip having a category.
+4. **Why numeric price and text quantity?** Price is used for maths, comparison and sorting (`price < 100`, `ORDER BY price`), so it must be a number. `numeric(10,2)` stores exact rupees and paise with no floating-point rounding, and the ₹ symbol is only presentation. Quantity is a description like `750ml · Stainless` or `Pack of 5`, not something we calculate with, so it is text. (Stock count is a separate integer column.)
+5. **Grant vs RLS policy?** A grant decides **which operations** a role may run on a table (`SELECT`, `UPDATE`, ...). An RLS policy decides **which rows** that allowed operation can see or touch. Our guests have the `SELECT` grant, and the policy then hides products with `is_available = false`. Without an `UPDATE` grant, a write fails before any policy is even checked.
+6. **Why is the publishable key allowed in the app?** It only identifies the project. Requests made with it run as the low-privilege `anon` role, which our grants and RLS limit to reading public rows. Anyone who extracts it from the bundle can do only what the app can already do. The secret key and the DB password bypass these limits, so they never go in the app.
+7. **Why test with a guest key instead of a secret key?** Real users only have the guest key, so that is the permission set to prove. A secret key bypasses RLS and has full privileges, so a write that "works" with it proves nothing. Only a denied guest write shows the catalogue is safe.
+8. **Why doesn't a SQL Editor query prove public API access?** The SQL Editor runs as a privileged owner role that ignores RLS and has every grant. Public access depends on exposure, the `anon` grants and the policies, and only a request made with the publishable key (Postman, curl or the app) shows that.
+9. **What does `useEffect`'s dependency array control?** When the effect runs again. `[]` on Home means once per mount. `[routeId]` on the category screen means every time the route id changes. The cleanup runs before the next run and on unmount, which is where I set `cancelled = true`.
+10. **`eq`/`maybeSingle` vs local `filter`/`find`?** `filter`/`find` ran in the app over arrays that were already in memory. `eq('category_id', id)` makes **the database** do the filtering, so only matching rows travel over the network. `maybeSingle()` is the server-side version of `find`: it returns one object, or `null` when nothing matches (which we show as "not found"), and an error if more than one row matched.
+11. **Why normalize numeric ids before navigation?** Postgres sends ids as numbers, but Expo Router params are always strings (`/category/4` gives `id = '4'`). Converting to strings once in `catalog.ts` keeps `Category.id`, `router.push` params and comparisons the same type everywhere. Price is converted the other way, to a number, because Postgres `numeric` can arrive as a string.
+12. **How does `Promise.all` help?** The category query and the products query do not depend on each other, so they run at the same time, and the screen waits for the slower one instead of the total of both. Both results arrive together, so the screen never shows a title with an unrelated product list.
+13. **Why are loading, error, empty and not-found separate states?** Each one means something different and needs a different action from the user. Loading means wait. An error means the request failed (network, configuration or permissions) and might work on retry. Not-found means this id does not exist, so go back. Empty means the category is real but currently has no products. Merging them would, for example, call a network failure an empty shop.
+14. **Why does the empty grid cell belong only to the UI?** It exists only to fix the layout: with an odd count, the last card would stretch to full width. It is a `{ product: null }` item in the FlatList data, renders nothing, and is not counted in the header. Inserting a fake product into the database would corrupt the catalogue for every other client and every query (counts, prices, Postman results).
+15. **Does pressing ADD write anything to the database?** No. ADD only calls `Alert.alert` with the product name. There is no cart, no insert, and guests have no `INSERT`/`UPDATE` privilege anyway. Cart features come in a later milestone.
 
 ---
 

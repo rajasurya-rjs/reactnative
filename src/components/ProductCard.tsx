@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CampusTheme, Spacing } from '@/constants/theme';
-import { Product } from '@/data/products';
+import type { Product } from '@/types/product';
 
 type ProductCardProps = {
   product: Product;
   onAdd: (product: Product) => void;
 };
+
+// 149 -> "₹149", 49.5 -> "₹49.50"
+function formatPrice(price: number): string {
+  return `₹${Number.isInteger(price) ? price : price.toFixed(2)}`;
+}
 
 export function ProductCard({ product, onAdd }: ProductCardProps) {
   const [imageFailed, setImageFailed] = useState<boolean>(false);
@@ -40,7 +45,7 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
         </Text>
 
         <View style={styles.bottomRow}>
-          <Text style={styles.price}>₹{product.price}</Text>
+          <Text style={styles.price}>{formatPrice(product.price)}</Text>
           <Pressable
             onPress={() => onAdd(product)}
             accessibilityRole="button"

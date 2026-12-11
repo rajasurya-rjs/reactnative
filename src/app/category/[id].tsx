@@ -1,18 +1,54 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProductCard } from '@/components/ProductCard';
 import { CampusTheme, Spacing } from '@/constants/theme';
-import { categories } from '@/data/categories';
-import { Product, products } from '@/data/products';
+import { fetchCategoryWithProducts } from '@/services/catalog';
+import type { Category } from '@/types/category';
+import type { Product } from '@/types/product';
+
+// One cell of the two-column grid. product is null only for the invisible
+// layout cell that fills an odd last row; it never comes from the database.
+type GridCell = { key: string; product: Product | null };
 
 export default function CategoryDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
-  const categoryId = typeof id === 'string' ? id : id?.[0];
-  const category = categories.find((item) => item.id === categoryId);
-  const categoryProducts = products.filter((product) => product.categoryId === category?.id);
+  const routeId = (typeof id === 'string' ? id : id?.[0]) ?? '';
+
+  const [category, setCategory] = useState<Category | null>(null);
+  const [categoryProducts, setCategoryProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Set to true when the id changes or the screen unmounts, so an older,
+    // slower response can never overwrite the data of the current category.
+    let cancelled = false;
+
+    // Reset everything from the previous category before loading the new one.
+    setLoading(true);
+    setErrorMessage(null);
+    setCategory(null);
+    setCategoryProducts([]);
+
+    fetchCategoryWithProducts(routeId).then((result) => {
+      if (cancelled) return;
+      if (result.error !== null) {
+        setErrorMessage(result.error);
+      } else {
+        setCategory(result.data.category);
+        setCategoryProducts(result.data.products);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId]); // fetch again whenever the route id changes
 
   const handleBackHome = () => {
     if (router.canGoBack()) {
@@ -26,17 +62,51 @@ export default function CategoryDetailScreen() {
     Alert.alert('Coming Soon', `${product.name} — cart is coming soon!`);
   };
 
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
+        <Stack.Screen options={{ title: 'Category' }} />
+        <View style={styles.centeredContainer}>
+          <ActivityIndicator size="large" color={CampusTheme.primary} />
+          <Text style={styles.statusText}>Loading campus aisle...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
+        <Stack.Screen options={{ title: 'Category' }} />
+        <View style={styles.centeredContainer} accessibilityRole="alert">
+          <View style={styles.notFoundBadge}>
+            <Text style={styles.notFoundBadgeText}>CONNECTION PROBLEM</Text>
+          </View>
+          <Text style={styles.notFoundTitle}>Could not load this aisle</Text>
+          <Text style={styles.notFoundText}>{errorMessage}</Text>
+          <Pressable
+            onPress={handleBackHome}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Home"
+            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+            <Text style={styles.backButtonText}>Back to Home</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (!category) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
         <Stack.Screen options={{ title: 'Category' }} />
-        <View style={styles.notFoundContainer}>
+        <View style={styles.centeredContainer}>
           <View style={styles.notFoundBadge}>
             <Text style={styles.notFoundBadgeText}>UNKNOWN AISLE</Text>
           </View>
           <Text style={styles.notFoundTitle}>Category not found</Text>
           <Text style={styles.notFoundText}>
-            No CampusStore aisle matches ID "{categoryId ?? 'unknown'}". Return to Home to browse
+            No CampusStore aisle matches ID "{routeId || 'unknown'}". Return to Home to browse
             available categories.
           </Text>
           <Pressable
@@ -51,12 +121,22 @@ export default function CategoryDetailScreen() {
     );
   }
 
+  // Layout only: with an odd number of products, add one empty cell so the last
+  // card keeps the same width as the others. The real products are untouched.
+  const gridCells: GridCell[] = categoryProducts.map((product) => ({
+    key: `product-${product.id}`,
+    product,
+  }));
+  if (gridCells.length % 2 !== 0) {
+    gridCells.push({ key: 'layout-spacer', product: null });
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
       <Stack.Screen options={{ title: category?.name ?? 'Category' }} />
       <FlatList
-        data={categoryProducts}
-        keyExtractor={(item) => item.id}
+        data={gridCells}
+        keyExtractor={(item) => item.key}
         numColumns={2}
         columnWrapperStyle={styles.columnWrapper}
         contentContainerStyle={styles.listContent}
@@ -65,6 +145,7 @@ export default function CategoryDetailScreen() {
           <View style={styles.heroCard}>
             <Text style={styles.aisleLabel}>CAMPUS AISLE</Text>
             <Text style={styles.categoryTitle}>{category.name}</Text>
+            {/* Count the real products, never the layout cell. */}
             <Text style={styles.categoryCountText}>
               {categoryProducts.length === 1
                 ? '1 campus essential available'
@@ -93,7 +174,7 @@ export default function CategoryDetailScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.cardColumn}>
-            <ProductCard product={item} onAdd={handleAddProduct} />
+            {item.product ? <ProductCard product={item.product} onAdd={handleAddProduct} /> : null}
           </View>
         )}
       />
@@ -133,11 +214,13 @@ const styles = StyleSheet.create({
     color: '#CBD5E1',
   },
   columnWrapper: {
-    justifyContent: 'space-between',
+    gap: Spacing.three,
     marginBottom: Spacing.three,
   },
   cardColumn: {
-    width: '48.2%',
+    // Both cells in a row share the width equally, including the empty layout cell.
+    flex: 1,
+    minWidth: 0,
   },
   emptyStateCard: {
     backgroundColor: CampusTheme.surface,
@@ -184,12 +267,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: CampusTheme.white,
   },
-  notFoundContainer: {
+  centeredContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,
     gap: Spacing.two,
+  },
+  statusText: {
+    fontSize: 14,
+    color: CampusTheme.textSecondary,
+    textAlign: 'center',
   },
   notFoundBadge: {
     backgroundColor: CampusTheme.dangerSoft,
