@@ -32,7 +32,9 @@ campusstore-mobile/
 ├── tsconfig.json
 ├── database/
 │   ├── schema.sql              # A6 tables, constraints, RLS
-│   └── constraint_tests.sql    # A6 controlled tests (rolled back)
+│   ├── constraint_tests.sql    # A6 controlled tests (rolled back)
+│   ├── seed.sql                # A7 batch seed (safe to re-run)
+│   └── queries.sql             # A7 SQL exercises
 ├── supabase/                   # optional Supabase CLI config (no secrets)
 ├── docs/
 │   ├── assignments/            # the two assignment briefs
@@ -101,6 +103,7 @@ export type Product = {
 | `assignment-4` | Product Data and Reusable Cards | `Product` model (`products.ts` with 13 products across 5 categories), reusable `ProductCard` (`numberOfLines={2}`, `₹` price, quantity, `ADD` button), `products.filter` by `categoryId`, product-specific `"Coming Soon"` `Alert`. |
 | `assignment-5` | Complete CampusStore Browsing Experience | Two-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`), distinct `ListEmptyComponent` vs `"Category not found"` view, safe-area edges, final docs & verification. |
 | `assignment-6` | Supabase Relational Schema | `database/schema.sql`: `public.category` and `public.products` with identity primary keys, a `NOT NULL` foreign key (`ON DELETE RESTRICT`), `CHECK (price >= 0)` and `CHECK (stock >= 0)`, RLS on, client privileges revoked. Controlled constraint tests in `database/constraint_tests.sql`. The app still uses local arrays. |
+| `assignment-7` | Seed and Query the Catalogue | `database/seed.sql`: 5 campus categories and 15 products (13 migrated from A5 plus 2 new), with category ids resolved by name and re-runs that never duplicate rows. One extra product inserted on its own as a single manual row, outside the seed file. `database/queries.sql`: listing, category filter, `ILIKE`, price filter and sort, `JOIN`, `LEFT JOIN` + `COUNT` + `GROUP BY`, and one targeted `UPDATE ... RETURNING`. |
 
 ---
 
@@ -211,6 +214,26 @@ This is the same relationship as A4's `product.categoryId -> category.id`, now e
 Evidence: [`docs/evidence/assignment-6/schema-and-constraints.md`](docs/evidence/assignment-6/schema-and-constraints.md).
 
 The `supabase/` folder is optional Supabase CLI configuration (`supabase init`). It holds no secrets, and the required SQL lives in `database/`.
+
+---
+
+## Seed Data and SQL Exercises (A7)
+
+| Category | Products | Count |
+| --- | --- | ---: |
+| Stationery & Notes | Spiral Grid Lecture Notebook, Gel Ink Exam Pen Pack, Sticky Index Tabs & Highlighters | 3 (odd) |
+| Campus Snacks | Roasted Cold Brew & Oat Cookies, Choco Chip Late-Night Biscuits, Campus Study Break Coffee Tray, Dark Chocolate Study Bites | 4 |
+| Study Gear | LED Clip-On Desk Study Lamp, Foldable Aluminum Laptop Stand, Acoustic Over-Ear Study Headphones | 3 (odd) |
+| Bottles & Flasks | Insulated Matte Sipper Bottle, Thermo Vacuum Lecture Flask, Matte Steel Water Bottle (single manual row) | 3 (odd) |
+| Room Essentials | Cozy Fleece Dorm Throw & Mug Set, Modular Hostel Desk Organizer, Foldable Hostel Laundry Basket | 3 (odd) |
+
+- **No assumed ids:** products find their category with `JOIN public.category c ON c.name = v.category_name`. In my project the categories are ids 4 to 8, because the A6 tests had already used 1 to 3.
+- **No duplicates:** categories use `ON CONFLICT (name) DO NOTHING`. Products are skipped when the same name already exists in the same category. Running `seed.sql` twice inserts `0` rows the second time.
+- **Manual and batch insertion:** the batch SQL inserts 15 products. `Matte Steel Water Bottle` was added once as a single manual row (the Table Editor "Insert row" equivalent: one row, id and `created_at` left to their defaults). It is deliberately **not** in `seed.sql`, so it can never be inserted twice. The catalogue is now 16 products.
+- **Data:** prices are numeric rupees (₹ is added by the UI), `quantity` is the pack size (for example `750ml · Stainless`), and every image is an HTTPS Unsplash photo. No temporary placeholders are needed.
+- **Queries:** `database/queries.sql` answers every question in the brief. Q8 updates exactly one product's image using `WHERE id = (single-row sub-query)` and `RETURNING`, then checks that only that row changed.
+
+Real results from my project: [`docs/evidence/assignment-7/seed-and-query-results.md`](docs/evidence/assignment-7/seed-and-query-results.md).
 
 ---
 
