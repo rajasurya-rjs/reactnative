@@ -1,6 +1,6 @@
 # CampusStore Mobile (`campusstore-mobile`)
 
-**CampusStore** is a progressive React Native + Expo Router mobile app for browsing campus essentials — stationery, snacks, study gear, bottles & flasks, and room essentials. Built across five progressive milestones (`assignment-1` through `assignment-5`) strictly within Class 1 and Class 2 React Native concepts.
+**CampusStore** is a progressive React Native + Expo Router mobile app for browsing campus essentials — stationery, snacks, study gear, bottles & flasks, and room essentials. Built across progressive milestones: `assignment-1` to `assignment-5` use local data and only Class 1 and Class 2 React Native concepts. From `assignment-6` onwards (Week 3) the catalogue moves to my own Supabase (PostgreSQL) project. Both assignment briefs are in [`docs/assignments/`](docs/assignments/).
 
 ---
 
@@ -30,7 +30,13 @@ campusstore-mobile/
 ├── app.json
 ├── package.json
 ├── tsconfig.json
+├── database/
+│   ├── schema.sql              # A6 tables, constraints, RLS
+│   └── constraint_tests.sql    # A6 controlled tests (rolled back)
+├── supabase/                   # optional Supabase CLI config (no secrets)
 ├── docs/
+│   ├── assignments/            # the two assignment briefs
+│   ├── evidence/               # SQL/API test output per milestone
 │   └── screenshots/
 │       ├── home.png
 │       ├── home-search.png
@@ -94,6 +100,7 @@ export type Product = {
 | `assignment-3` | Category Navigation | Root `Stack` (`src/app/_layout.tsx`), `(tabs)` navigator preserving Home/Explore, dynamic `src/app/category/[id].tsx`, `useRouter().push`, `useLocalSearchParams`, `categories.find`, `"Category not found"` fallback. |
 | `assignment-4` | Product Data and Reusable Cards | `Product` model (`products.ts` with 13 products across 5 categories), reusable `ProductCard` (`numberOfLines={2}`, `₹` price, quantity, `ADD` button), `products.filter` by `categoryId`, product-specific `"Coming Soon"` `Alert`. |
 | `assignment-5` | Complete CampusStore Browsing Experience | Two-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`), distinct `ListEmptyComponent` vs `"Category not found"` view, safe-area edges, final docs & verification. |
+| `assignment-6` | Supabase Relational Schema | `database/schema.sql`: `public.category` and `public.products` with identity primary keys, a `NOT NULL` foreign key (`ON DELETE RESTRICT`), `CHECK (price >= 0)` and `CHECK (stock >= 0)`, RLS on, client privileges revoked. Controlled constraint tests in `database/constraint_tests.sql`. The app still uses local arrays. |
 
 ---
 
@@ -152,6 +159,58 @@ export type Product = {
 8. **What does `renderItem` receive and what does `keyExtractor` return?** `renderItem` receives an object whose `item` is one `Product`, and returns the JSX for that cell. `keyExtractor` returns a unique, stable string (`item.id`) so React can track each row.
 9. **When is `FlatList` better than `ScrollView` + `map`?** For long or growing lists. `FlatList` only renders what is near the screen and has built-in columns, header and empty-state support. `ScrollView` + `map` renders every item at once.
 10. **Why is `ADD` only an Alert?** The project covers browsing only. A real cart needs shared state and persistence, which were not taught, so `ADD` just confirms which product was pressed.
+
+---
+
+## Database Schema (A6)
+
+The catalogue now has a relational home in my own Supabase project. **Supabase** is the hosted platform (dashboard, Data API, auth and storage). **PostgreSQL** is the database engine inside it that stores the tables.
+
+```mermaid
+erDiagram
+    CATEGORY ||--o{ PRODUCTS : "has many"
+    CATEGORY {
+        bigint id PK "identity"
+        text name "NOT NULL, UNIQUE"
+        text image "NOT NULL"
+        timestamptz created_at "DEFAULT now()"
+    }
+    PRODUCTS {
+        bigint id PK "identity"
+        bigint category_id FK "NOT NULL -> category.id"
+        text name "NOT NULL"
+        text image "NOT NULL"
+        text quantity "pack size, NOT NULL"
+        numeric price "numeric(10,2), CHECK >= 0"
+        integer stock "DEFAULT 0, CHECK >= 0"
+        boolean is_available "DEFAULT true"
+        timestamptz created_at "DEFAULT now()"
+    }
+```
+
+**One-to-many relationship:** one category has many products, and each product belongs to exactly one category. `products.category_id` is a foreign key to `category.id`:
+
+- `NOT NULL`: a product cannot exist without a category.
+- `REFERENCES category(id)`: a product cannot point at a category that does not exist (no orphans).
+- `ON DELETE RESTRICT`: a category cannot be deleted while products still reference it.
+- `ON UPDATE CASCADE`: if a category id ever changed, its products would follow.
+
+This is the same relationship as A4's `product.categoryId -> category.id`, now enforced by the database instead of by my code.
+
+| Rule | How it is enforced |
+| --- | --- |
+| Unique row identity | `id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY` |
+| No blank or duplicate aisle names | `category.name text NOT NULL UNIQUE` |
+| Valid prices | `price numeric(10,2) NOT NULL CHECK (price >= 0)`. Numeric, so ₹ is added by the UI. |
+| Valid stock | `stock integer NOT NULL DEFAULT 0 CHECK (stock >= 0)` (optional column) |
+| Hide a product without deleting it | `is_available boolean NOT NULL DEFAULT true` (used by the A8 read policy) |
+| Rows hidden from clients unless a policy allows them | `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` on both tables, with **no write policies** |
+
+**How to reproduce:** open Supabase Dashboard -> SQL Editor and run [`database/schema.sql`](database/schema.sql). It uses `CREATE TABLE IF NOT EXISTS`, so running it again never creates duplicates. Then run [`database/constraint_tests.sql`](database/constraint_tests.sql). It tries a negative price, an orphan `category_id`, `NULL`s, a duplicate name and deleting a referenced category inside one transaction, and rolls everything back.
+
+Evidence: [`docs/evidence/assignment-6/schema-and-constraints.md`](docs/evidence/assignment-6/schema-and-constraints.md).
+
+The `supabase/` folder is optional Supabase CLI configuration (`supabase init`). It holds no secrets, and the required SQL lives in `database/`.
 
 ---
 
