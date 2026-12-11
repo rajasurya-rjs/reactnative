@@ -1,3 +1,5 @@
+// TEMPORARY (Assignment 9 checkpoint): still local; categoryId values match the
+// Supabase category ids (4-8). Replaced by live Supabase products in Assignment 10.
 export type Product = {
   id: string;
   categoryId: string;
@@ -10,7 +12,7 @@ export type Product = {
 export const products: Product[] = [
   {
     id: 'prod-101',
-    categoryId: 'stationery',
+    categoryId: '4',
     name: 'Spiral Grid Lecture Notebook',
     price: 149,
     quantity: '200 pages · A4',
@@ -18,7 +20,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-102',
-    categoryId: 'stationery',
+    categoryId: '4',
     name: 'Gel Ink Exam Pen Pack',
     price: 85,
     quantity: 'Pack of 5 · 0.5mm',
@@ -26,7 +28,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-103',
-    categoryId: 'stationery',
+    categoryId: '4',
     name: 'Sticky Index Tabs & Highlighters',
     price: 120,
     quantity: '6 pastel markers',
@@ -34,7 +36,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-201',
-    categoryId: 'snacks',
+    categoryId: '5',
     name: 'Roasted Cold Brew & Oat Cookies',
     price: 95,
     quantity: '250ml + 4 cookies',
@@ -42,7 +44,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-202',
-    categoryId: 'snacks',
+    categoryId: '5',
     name: 'Choco Chip Late-Night Biscuits',
     price: 60,
     quantity: '150g family pack',
@@ -50,7 +52,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-203',
-    categoryId: 'snacks',
+    categoryId: '5',
     name: 'Campus Study Break Coffee Tray',
     price: 110,
     quantity: '2 cups + crackers',
@@ -58,7 +60,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-301',
-    categoryId: 'study-gear',
+    categoryId: '6',
     name: 'LED Clip-On Desk Study Lamp',
     price: 549,
     quantity: 'USB-C · 3 brightness',
@@ -66,7 +68,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-302',
-    categoryId: 'study-gear',
+    categoryId: '6',
     name: 'Foldable Aluminum Laptop Stand',
     price: 699,
     quantity: '6 angle levels',
@@ -74,7 +76,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-303',
-    categoryId: 'study-gear',
+    categoryId: '6',
     name: 'Acoustic Over-Ear Study Headphones',
     price: 1299,
     quantity: '30hr battery · Wired/BT',
@@ -82,7 +84,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-401',
-    categoryId: 'bottles',
+    categoryId: '7',
     name: 'Insulated Matte Sipper Bottle',
     price: 449,
     quantity: '750ml · Stainless',
@@ -90,7 +92,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-402',
-    categoryId: 'bottles',
+    categoryId: '7',
     name: 'Thermo Vacuum Lecture Flask',
     price: 599,
     quantity: '1000ml · 24hr cold',
@@ -98,7 +100,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-501',
-    categoryId: 'room-essentials',
+    categoryId: '8',
     name: 'Cozy Fleece Dorm Throw & Mug Set',
     price: 649,
     quantity: '150x200cm + 320ml',
@@ -106,7 +108,7 @@ export const products: Product[] = [
   },
   {
     id: 'prod-502',
-    categoryId: 'room-essentials',
+    categoryId: '8',
     name: 'Modular Hostel Desk Organizer',
     price: 379,
     quantity: '4 compartments',

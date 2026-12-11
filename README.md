@@ -11,7 +11,9 @@ Root Stack (src/app/_layout.tsx)
  ├── (tabs) [headerShown: false] (src/app/(tabs)/_layout.tsx)
  │    ├── Home (src/app/(tabs)/index.tsx)
  │    │    ├── Controlled Search (useState + Clear + "Searching for: ..." preview)
- │    │    └── Category Grid (CategoryCard -> router.push('/category/[id]'))
+ │    │    ├── useEffect -> fetchCategories() -> Supabase `category` (A9)
+ │    │    │    └── loading / request error / empty catalogue / grid
+ │    │    └── Category Grid (CategoryCard -> router.push('/category/[id]'), id = DB id as string)
  │    └── Explore (src/app/(tabs)/explore.tsx)
  └── category/[id] (src/app/category/[id].tsx)
       ├── Invalid ID (!category) -> "Category not found" + Back to Home
@@ -30,6 +32,9 @@ campusstore-mobile/
 ├── app.json
 ├── package.json
 ├── tsconfig.json
+├── .env.example                # blank EXPO_PUBLIC_SUPABASE_URL / _KEY (A9)
+├── utils/
+│   └── supabase.ts             # createClient from EXPO_PUBLIC_* env vars (A9)
 ├── database/
 │   ├── schema.sql              # A6 tables, constraints, RLS
 │   ├── constraint_tests.sql    # A6 controlled tests (rolled back)
@@ -66,8 +71,12 @@ campusstore-mobile/
     │   └── app-tabs.web.tsx
     ├── constants/
     │   └── theme.ts
-    └── data/
-        ├── categories.ts
+    ├── services/
+    │   └── catalog.ts          # Supabase queries -> typed, normalized results (A9)
+    ├── types/
+    │   └── category.ts         # Category type (A9)
+    └── data/                   # A9 checkpoint: only the category screen still uses these
+        ├── categories.ts       # ids aligned with Supabase ids 4-8
         └── products.ts
 ```
 
@@ -75,7 +84,7 @@ campusstore-mobile/
 
 ## TypeScript Models
 
-### `Category` (`src/data/categories.ts`)
+### `Category` (`src/types/category.ts` since A9)
 ```ts
 export type Category = {
   id: string;
@@ -110,6 +119,7 @@ export type Product = {
 | `assignment-6` | Supabase Relational Schema | `database/schema.sql`: `public.category` and `public.products` with identity primary keys, a `NOT NULL` foreign key (`ON DELETE RESTRICT`), `CHECK (price >= 0)` and `CHECK (stock >= 0)`, RLS on, client privileges revoked. Controlled constraint tests in `database/constraint_tests.sql`. The app still uses local arrays. |
 | `assignment-7` | Seed and Query the Catalogue | `database/seed.sql`: 5 campus categories and 15 products (13 migrated from A5 plus 2 new), with category ids resolved by name and re-runs that never duplicate rows. One extra product inserted on its own as a single manual row, outside the seed file. `database/queries.sql`: listing, category filter, `ILIKE`, price filter and sort, `JOIN`, `LEFT JOIN` + `COUNT` + `GROUP BY`, and one targeted `UPDATE ... RETURNING`. |
 | `assignment-8` | Secure and Test the Data API | `database/permissions.sql`: `anon` and `authenticated` get `SELECT` only (`INSERT`/`UPDATE`/`DELETE` explicitly revoked), RLS stays on, and there are two `SELECT` policies (all categories, only `is_available` products). `database/verify.sql` checks the result. Postman collection run with the publishable key: reads pass, and the guest `PATCH`/`POST` are denied with 401 / `42501`. |
+| `assignment-9` | Expo SDK + Live Home Categories | `@supabase/supabase-js`; root `utils/supabase.ts` (publishable key from `EXPO_PUBLIC_*` env vars, readable error when missing); `.env.example`; `Category` moved to `src/types/category.ts`; `src/services/catalog.ts` selects `id,name,image` and turns ids into strings; Home uses `useState` + `useEffect` with a cancelled flag and shows loading / error / empty states. Category screen intentionally still local (checkpoint). |
 
 ---
 
@@ -151,7 +161,7 @@ export type Product = {
 ## Known Limitations
 
 - Category and product photos are loaded from Unsplash. Without network access, or if a URL changes, each card shows a two-letter fallback box instead of a broken image.
-- The catalogue is a local TypeScript array, so changing a product means editing source code. Moving the catalogue to a database comes in a later milestone.
+- **A9 checkpoint:** Home reads categories from Supabase, but the category screen still uses the A5 local arrays, with ids realigned to the database ids 4 to 8. Product changes made in Supabase (new products, the updated notebook image) are not visible there yet, and a category that exists only in the database shows "Category not found". Assignment 10 removes the local arrays.
 - `ADD` only shows an alert. There is no cart, counter or saved state, because those are outside this two-class project.
 
 ---
@@ -280,10 +290,29 @@ Evidence (redacted): [`docs/evidence/assignment-8/data-api-security.md`](docs/ev
 
 ---
 
+## Live Categories in the App (A9)
+
+**Setup**
+1. `npm install` (installs `@supabase/supabase-js`).
+2. `cp .env.example .env` and fill in `EXPO_PUBLIC_SUPABASE_URL` and the **publishable** key `EXPO_PUBLIC_SUPABASE_KEY`. `.env` is git-ignored.
+3. `npx expo start -c`. Expo only reads `.env` when it starts, so restart (and clear the cache) after editing it.
+
+**How Home loads categories**
+- [`utils/supabase.ts`](utils/supabase.ts) creates **one** client from `process.env.EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_KEY`. If either is missing it exports `supabase = null` and a readable `supabaseConfigError`, so the app never crashes at startup. `EXPO_PUBLIC_*` values are copied into the app bundle, which is fine for the publishable key and is exactly why the secret key never goes there.
+- [`src/services/catalog.ts`](src/services/catalog.ts) `fetchCategories()` runs `supabase.from('category').select('id,name,image').order('id')`. It turns each numeric `id` into a string (Expo Router params are strings) and always returns either `{ data }` or `{ error: 'readable message' }`.
+- [`src/app/(tabs)/index.tsx`](src/app/(tabs)/index.tsx) keeps `categoryList`, `loading` and `errorMessage` in `useState`. A `useEffect` with an empty dependency array fetches once per mount. A local `cancelled` flag, set in the cleanup function, stops a late response from updating a screen that has already unmounted.
+- The UI shows one of four outcomes: **loading** (spinner), **error** (red card with the message), **empty** ("No campus aisles yet"), or the **CategoryCard grid**. There is no hard-coded category and no silent fallback to local data.
+- Search preview, Clear, tabs and `router.push('/category/[id]')` are unchanged.
+
+Evidence (screenshots for every state, the DB edit followed by a remount, and a demo video): [`docs/evidence/assignment-9/live-categories.md`](docs/evidence/assignment-9/live-categories.md).
+
+---
+
 ## Run Locally
 
 ```bash
 npm install
-npx expo start      # press w for web, or scan the QR code with Expo Go
-npx tsc --noEmit    # type check
+cp .env.example .env   # then fill in your Supabase URL + publishable key
+npx expo start -c      # press w for web, or scan the QR code with Expo Go
+npx tsc --noEmit       # type check
 ```

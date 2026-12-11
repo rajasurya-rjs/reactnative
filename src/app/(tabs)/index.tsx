@@ -1,16 +1,49 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoryCard } from '@/components/CategoryCard';
 import { BottomTabInset, CampusTheme, Spacing } from '@/constants/theme';
-import { categories, Category } from '@/data/categories';
+import { fetchCategories } from '@/services/catalog';
+import type { Category } from '@/types/category';
 
 export default function HomeScreen() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const trimmedQuery = searchQuery.trim();
+
+  // Live categories from Supabase, plus the state of the request.
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Set to true when Home unmounts, so a response that arrives late is ignored.
+    let cancelled = false;
+
+    fetchCategories().then((result) => {
+      if (cancelled) return;
+      if (result.error !== null) {
+        setErrorMessage(result.error);
+      } else {
+        setCategoryList(result.data);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []); // empty dependency array: fetch once per mount
 
   const handleCategoryPress = (category: Category) => {
     router.push({
@@ -74,22 +107,43 @@ export default function HomeScreen() {
         <View style={styles.categorySection}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Shop by Category</Text>
-            <Text style={styles.sectionCount}>{categories.length} aisles</Text>
+            {!loading && !errorMessage && (
+              <Text style={styles.sectionCount}>{categoryList.length} aisles</Text>
+            )}
           </View>
           <Text style={styles.sectionIntro}>
             Tap any campus aisle below to open its category screen and browse stationery, snacks,
             study gear, bottles, and room essentials.
           </Text>
 
-          <View style={styles.grid}>
-            {categories.map((category) => (
-              <CategoryCard
-                key={category.id}
-                category={category}
-                onPress={handleCategoryPress}
-              />
-            ))}
-          </View>
+          {loading ? (
+            <View style={styles.statusCard}>
+              <ActivityIndicator color={CampusTheme.primary} />
+              <Text style={styles.statusText}>Loading campus aisles...</Text>
+            </View>
+          ) : errorMessage ? (
+            <View style={[styles.statusCard, styles.errorCard]} accessibilityRole="alert">
+              <Text style={styles.errorTitle}>Could not load categories</Text>
+              <Text style={styles.statusText}>{errorMessage}</Text>
+            </View>
+          ) : categoryList.length === 0 ? (
+            <View style={styles.statusCard}>
+              <Text style={styles.statusTitle}>No campus aisles yet</Text>
+              <Text style={styles.statusText}>
+                The store has not added any categories. Check back soon.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {categoryList.map((category) => (
+                <CategoryCard
+                  key={category.id}
+                  category={category}
+                  onPress={handleCategoryPress}
+                />
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -246,6 +300,37 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: CampusTheme.textSecondary,
     marginBottom: Spacing.one,
+  },
+  statusCard: {
+    backgroundColor: CampusTheme.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: CampusTheme.border,
+    padding: Spacing.three,
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  errorCard: {
+    backgroundColor: CampusTheme.dangerSoft,
+    borderColor: CampusTheme.danger,
+  },
+  statusTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: CampusTheme.textPrimary,
+    textAlign: 'center',
+  },
+  errorTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: CampusTheme.danger,
+    textAlign: 'center',
+  },
+  statusText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: CampusTheme.textSecondary,
+    textAlign: 'center',
   },
   grid: {
     flexDirection: 'row',
